@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>8085 Web Simulator — Welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-welcome-start:#120a4b;
+    --bg-welcome-end:#8a0fb2;
+    --sim-bg-top:#041132;
+    --sim-bg-btm:#071828;
+    --panel:#071739;
+    --panel-2:#0b1933;
+    --accent:#6b5ce6;
+    --muted:#92a0c4;
+    --danger:#ef4b5b;
+    --glass: rgba(255,255,255,0.03);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;
+  }
+
+  *{box-sizing:border-box;font-family:'Poppins',sans-serif}
+  html,body{height:100%;margin:0;background:linear-gradient(135deg,var(--bg-welcome-start),var(--bg-welcome-end));color:#fff}
+
+  /* ---------- Welcome ---------- */
+  #welcome {
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    text-align:center;
+    gap:18px;
+    padding:34px;
+    transition:opacity .6s ease, transform .6s ease;
+  }
+  #welcome h1{font-size:3rem;letter-spacing:1px;margin:0;color:#f3ebff}
+  #welcome p{max-width:760px;color:rgba(255,255,255,0.9);line-height:1.5}
+  .start-btn{
+    background:#fff;color:var(--accent);border:none;padding:12px 28px;border-radius:999px;font-weight:700;cursor:pointer;
+    box-shadow:0 12px 30px rgba(0,0,0,0.2);
+    transition:transform .18s ease,box-shadow .18s ease;
+  }
+  .start-btn:hover{transform:translateY(-4px);box-shadow:0 18px 36px rgba(0,0,0,0.32)}
+
+  footer.welcome-foot{position:fixed;bottom:18px;width:100%;text-align:center;font-size:13px;opacity:0.9;color:rgba(255,255,255,0.85)}
+
+  /* ---------- Simulator ---------- */
+  #simulator {
+    display:none;
+    min-height:100vh;
+    background:linear-gradient(180deg,var(--sim-bg-top),var(--sim-bg-btm));
+    color:#e6eef6;
+    padding:14px;
+  }
+  .sim-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .sim-title{color:var(--accent);font-weight:700}
+  .small{font-size:13px;color:var(--muted)}
+
+  .layout{
+    margin-top:12px;
+    display:grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap:14px;
+  }
+
+  .panel{
+    background:linear-gradient(180deg,var(--panel),var(--panel-2));
+    border-radius:12px;padding:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6);
+    border:1px solid rgba(255,255,255,0.02);
+  }
+
+  /* Editor (left) */
+  .editor h3{margin:0 0 8px 0;color:#dbe7ff}
+  textarea#editor{
+    width:100%;height:260px;background:transparent;border:1px dashed rgba(255,255,255,0.03);padding:10px;border-radius:8px;
+    color:inherit;font-family:var(--mono);font-size:13px;resize:vertical;line-height:1.4;
+  }
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .controls button{
+    background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--accent);padding:8px 10px;border-radius:8px;cursor:pointer;
+  }
+  .controls button:hover{background:var(--accent);color:#fff}
+
+  .io-grid{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .io-grid input, select{background:transparent;border:1px solid rgba(255,255,255,0.05);padding:6px;border-radius:6px;color:inherit}
+
+  /* Center column */
+  .console-title{font-weight:700;color:#dbe7ff}
+  #console{height:200px;background:#041625;border-radius:8px;padding:10px;overflow:auto;font-family:var(--mono);font-size:13px}
+  .status-row{display:flex;align-items:center;gap:12px;margin-top:8px;color:var(--muted);font-size:13px}
+  .code-section{margin-top:12px}
+  .code-view{height:300px;overflow:auto;background:#071423;border-radius:8px;padding:8px;font-family:var(--mono);font-size:13px;border:1px solid rgba(255,255,255,0.03)}
+  .line{display:flex;gap:8px;padding:6px;border-radius:6px;align-items:flex-start;cursor:pointer}
+  .line:hover{background:rgba(255,255,255,0.01)}
+  .line-num{width:32px;color:#7b8aa6;text-align:right;padding-right:8px;font-size:12px}
+  .line-text{white-space:pre-wrap;color:#cfe4ff}
+  .highlight{background:linear-gradient(90deg,rgba(107,92,230,0.08),rgba(107,92,230,0.02));border-left:3px solid var(--accent)}
+  .break{background:linear-gradient(90deg,rgba(239,68,68,0.08),rgba(239,68,68,0.02));border-left:3px solid var(--danger)}
+
+  /* Right column - registers/flags */
+  .regs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .reg{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;text-align:center;font-family:var(--mono)}
+  .flags{display:flex;gap:8px;margin-top:8px}
+  .flag{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;text-align:center;min-width:56px;font-family:var(--mono)}
+
+  /* Memory section */
+  .mem-controls{display:flex;gap:8px;align-items:center;margin-top:10px}
+  #memory{height:220px;overflow:auto;padding:8px;background:#04172a;border-radius:8px;font-family:var(--mono);border:1px solid rgba(255,255,255,0.02)}
+
+  /* Footer small */
+  .hint{font-size:13px;color:var(--muted);margin-top:10px}
+
+  /* responsive */
+  @media (max-width:1100px){
+    .layout{grid-template-columns:1fr; padding-bottom:80px}
+    #simulator{padding-bottom:80px}
+  }
+</style>
+</head>
+<body>
+
+<!-- WELCOME -->
+<section id="welcome">
+  <h1>Welcome to 8085 Web Simulator</h1>
+  <p>Learn and experiment with 8085 assembly in a polished, interactive environment. Click Start to open the simulator — features include breakpoints, auto-run, labels & jumps, memory peek/poke, upload/download, and more.</p>
+  <button class="start-btn" onclick="openSimulator()">Start Simulator</button>
+  <div class="hint" style="margin-top:18px">Designed by Sheeba • © 2025</div>
+</section>
+<footer class="welcome-foot">Tip: Click lines in the Code view to toggle breakpoints.</footer>
+
+<!-- SIMULATOR -->
+<section id="simulator" aria-hidden="true">
+  <div class="sim-header">
+    <div>
+      <div class="sim-title"><h1>8085 Simulator — Advanced</h1></div>
+      <div class="small">Breakpoints • Auto-run • Labels & Jumps • Memory paging • Upload/Download</div>
+    </div>
+    <div class="small">PC: <span id="pcdisp">0</span> • Auto: <span id="autostatus">off</span></div>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: Editor -->
+    <div class="panel editor">
+      <h3>Editor</h3>
+      <textarea id="editor" spellcheck="false">; Demo: write/read memory, loop with breakpoint
+MVI H,00H
+MVI L,10H       ; HL = 0x0010
+MVI A,05H
+STA 0010H       ; memory[0x0010] = 5
+MVI A,03H
+ADD M           ; A = A + memory[HL]
+MVI B,05H
+LOOP: DCR B
+      JNZ LOOP
+HLT</textarea>
+
+      <div class="controls" style="margin-top:10px">
+        <button onclick="assemble()">Assemble</button>
+        <button onclick="run()">Run</button>
+        <button onclick="step()">Step</button>
+        <button onclick="stopAuto()">Stop</button>
+        <button onclick="resetCPU()">Reset</button>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
+        <label class="small">Auto speed</label>
+        <input id="speed" type="range" min="50" max="1000" value="200" style="flex:1">
+        <label style="display:flex;align-items:center;gap:6px;color:var(--muted)"><input id="autoRun" type="checkbox"> Auto Run</label>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button onclick="downloadAsm()">Download .asm</button>
+        <label for="fileIn" style="cursor:pointer"><button>Upload .asm</button></label>
+        <input id="fileIn" type="file" accept=".asm,.txt" onchange="loadAsmFile(event)" style="display:none">
+        <button onclick="downloadMemoryBin()">Download memory (.bin)</button>
+        <label for="binIn" style="cursor:pointer"><button>Upload .bin</button></label>
+        <input id="binIn" type="file" accept=".bin" onchange="loadMemoryBin(event)" style="display:none">
+      </div>
+
+      <div class="hint">Breakpoints: click a code line in the Code view to toggle a breakpoint (red). When running, execution will stop on a breakpoint.</div>
+    </div>
+
+    <!-- CENTER: Console + Code -->
+    <div class="panel">
+      <div>
+        <div class="console-title">Console</div>
+        <div id="console">[Ready]</div>
+        <div class="status-row">
+          <div class="small">PC: <span id="pcdisplay">0</span></div>
+          <div class="small">Auto: <span id="autodisplay">off</span></div>
+        </div>
+      </div>
+
+      <div class="code-section">
+        <h3 style="margin-top:14px;color:#dbe7ff">Code (click to toggle breakpoint)</h3>
+        <div id="codeView" class="code-view"></div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="small">Memory page:
+          <select id="pageSelect" onchange="renderMemory()"></select>
+        </label>
+        <label class="small">Addr: <input id="memAddr" style="width:120px" placeholder="0x1000 or 4096"></label>
+        <button onclick="peek()">Peek</button>
+        <button onclick="poke()">Poke</button>
+      </div>
+
+      <h3 style="margin-top:12px;color:#dbe7ff">Memory (selected 256 bytes)</h3>
+      <div id="memory"></div>
+    </div>
+
+    <!-- RIGHT: Registers + Flags -->
+    <div class="panel">
+      <h3 style="margin:0 0 8px 0;color:#dbe7ff">Registers</h3>
+      <div class="regs" id="regs"></div>
+
+      <h3 style="margin-top:10px;color:#dbe7ff">Flags</h3>
+      <div class="flags" id="flags"></div>
+
+      <h3 style="margin-top:12px;color:#dbe7ff">I/O Port (peek/poke)</h3>
+      <div class="io-grid">
+        <input id="portAddr" placeholder="0x05 or 5">
+        <input id="portVal" placeholder="value">
+        <button onclick="peekPort()">Peek</button>
+        <button onclick="pokePort()">Poke</button>
+      </div>
+
+      <div style="margin-top:12px" class="hint">Ports 0x00–0xFF (simple array).</div>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ==================== Welcome -> Simulator ==================== */
+function openSimulator(){
+  document.getElementById('welcome').style.display='none';
+  document.querySelector('.welcome-foot').style.display='none';
+  document.getElementById('simulator').style.display='block';
+  initPageSelect();
+  assemble();
+  updateDisplay();
+}
+
+/* ==================== CPU state (64K) + ports ==================== */
+let registers = { A:0,B:0,C:0,D:0,E:0,H:0,L:0, SP:0xFFFE };
+let flags = { Z:0,S:0,P:0,CY:0 };
+let memory = new Uint8Array(65536);
+let ports = new Uint8Array(256);
+let program = [];
+let labels = {};
+let pc = 0;
+let halted = false;
+let autoTimer = null;
+let breakpoints = new Set();
+
+/* ==================== UI refs ==================== */
+const consoleEl = document.getElementById('console');
+const codeViewEl = document.getElementById('codeView');
+const pageSelectEl = document.getElementById('pageSelect');
+const pcDisp = document.getElementById('pcdisp');
+const pcDisplaySmall = document.getElementById('pcdisplay');
+const autoStatus = document.getElementById('autostatus');
+const autoDisplay = document.getElementById('autodisplay');
+
+/* ==================== Helpers ==================== */
+function log(s){ consoleEl.innerHTML += s + "<br>"; consoleEl.scrollTop = consoleEl.scrollHeight; }
+function clearLog(){ consoleEl.innerHTML = ""; }
+function toHex(n, digits=4){ return (n & ((1<<(digits*4))-1)).toString(16).toUpperCase().padStart(digits,'0'); }
+function toHex8(n){ return (n & 0xFF).toString(16).toUpperCase().padStart(2,'0'); }
+function parity(x){ let c=0; for(let i=0;i<8;i++) if(x & (1<<i)) c++; return (c%2===0)?1:0; }
+function updateFlagsFromVal(v){
+  flags.Z = (v & 0xFF) === 0 ? 1:0;
+  flags.S = (v & 0x80) ? 1:0;
+  flags.P = parity(v & 0xFF);
+}
+
+/* ==================== Display update ==================== */
+function updateDisplay(){
+  const r = document.getElementById('regs'); r.innerHTML='';
+  ['A','B','C','D','E','H','L'].forEach(k=>{
+    r.innerHTML += `<div class="reg">${k}<br>0x${toHex8(registers[k])}</div>`;
+  });
+  r.innerHTML += `<div class="reg">SP<br>0x${toHex(registers.SP,4)}</div>`;
+
+  const f = document.getElementById('flags'); f.innerHTML='';
+  for(const k of ['Z','S','P','CY']) f.innerHTML += `<div class="flag">${k}: ${flags[k]}</div>`;
+
+  pcDisp.innerText = pc;
+  pcDisplaySmall.innerText = pc;
+  autoStatus.innerText = autoTimer ? 'on' : 'off';
+  autoDisplay.innerText = autoTimer ? 'on' : 'off';
+
+  renderCodeView();
+  renderMemory();
+}
+
+/* ==================== Assembler (labels) ==================== */
+function assemble(){
+  clearLog();
+  breakpoints = new Set();
+  labels = {};
+  program = [];
+  const raw = document.getElementById('editor').value.split(/\r?\n/);
+
+  // First pass: labels -> program index
+  let idx = 0;
+  for(let i=0;i<raw.length;i++){
+    let line = raw[i].split(';')[0].trim();
+    if(!line) continue;
+    const m = line.match(/^([A-Za-z_]\w*):\s*(.*)$/);
+    if(m){
+      const label = m[1];
+      const rest = m[2];
+      labels[label] = idx;
+      if(rest) { program.push(rest.trim()); idx++; }
+    } else if(line.endsWith(':')){
+      const label = line.slice(0,-1).trim();
+      labels[label] = idx;
+    } else {
+      program.push(line);
+      idx++;
+    }
+  }
+  pc = 0; halted = false;
+  log(`[Assembled ${program.length} instruction(s)]`);
+  updateDisplay();
+}
+
+/* parse token -> number (support labels) */
+function parseOperandToken(token){
+  if(!token) return null;
+  token = token.trim();
+  if(labels.hasOwnProperty(token)) return labels[token];
+  if(/^[0-9A-Fa-f]+H$/.test(token)) return parseInt(token.slice(0,-1),16)&0xFFFF;
+  if(/^0x[0-9A-Fa-f]+$/i.test(token)) return parseInt(token,16)&0xFFFF;
+  if(/^\d+$/.test(token)) return parseInt(token,10)&0xFFFF;
+  return null;
+}
+
+/* HL helpers */
+function getHLaddress(){ return ((registers.H << 8) | registers.L) & 0xFFFF; }
+function readM(){ return memory[getHLaddress()]; }
+function writeM(val){ memory[getHLaddress()] = val & 0xFF; }
+
+/* Stack helpers (push16/pop16) */
+function push16(val){
+  registers.SP = (registers.SP - 1) & 0xFFFF;
+  memory[registers.SP] = (val >> 8) & 0xFF;
+  registers.SP = (registers.SP - 1) & 0xFFFF;
+  memory[registers.SP] = val & 0xFF;
+}
+function pop16(){
+  const low = memory[registers.SP]; registers.SP = (registers.SP + 1) & 0xFFFF;
+  const high = memory[registers.SP]; registers.SP = (registers.SP + 1) & 0xFFFF;
+  return ((high << 8) | low) & 0xFFFF;
+}
+
+/* ==================== Execution ==================== */
+function executeInstruction(inst){
+  const toks = inst.trim().split(/[\s,]+/).filter(Boolean);
+  if(toks.length === 0){ pc++; return; }
+  const op = toks[0].toUpperCase();
+  const a1 = toks[1], a2 = toks[2];
+
+  switch(op){
+    case 'MVI': {
+      const reg = (a1||'').toUpperCase();
+      let val = parseOperandToken(a2);
+      if(val === null) val = parseInt((a2||'0').replace(/H$/i,''),16) || 0;
+      if(reg === 'M'){ writeM(val); log(`MVI M,${toHex8(val)} -> [HL]=${toHex8(val)}`); }
+      else if(registers.hasOwnProperty(reg)) { registers[reg] = val & 0xFF; log(`MVI ${reg},${toHex8(val)}`); }
+      else log(`Bad MVI target: ${a1}`);
+      pc++; break;
+    }
+    case 'MOV': {
+      const dst = (a1||'').toUpperCase(), src = (a2||'').toUpperCase();
+      if(dst==='M' && src==='A'){ writeM(registers.A); log(`MOV M,A -> [HL]=${toHex8(registers.A)}`); }
+      else if(dst==='A' && src==='M'){ registers.A = readM(); updateFlagsFromVal(registers.A); log(`MOV A,M -> A=${toHex8(registers.A)}`); }
+      else if(registers.hasOwnProperty(dst) && registers.hasOwnProperty(src)){ registers[dst] = registers[src]; log(`MOV ${dst},${src}`); }
+      else log(`Bad MOV ${dst},${src}`);
+      pc++; break;
+    }
+    case 'INX': {
+      const rp = (a1||'').toUpperCase();
+      if(rp==='B'){ const v = ((registers.B<<8)|registers.C)+1; registers.B=(v>>8)&0xFF; registers.C=v&0xFF; }
+      else if(rp==='D'){ const v = ((registers.D<<8)|registers.E)+1; registers.D=(v>>8)&0xFF; registers.E=v&0xFF; }
+      else if(rp==='H'){ const v = ((registers.H<<8)|registers.L)+1; registers.H=(v>>8)&0xFF; registers.L=v&0xFF; }
+      else if(rp==='SP'){ registers.SP=(registers.SP+1)&0xFFFF; }
+      log(`INX ${rp}`); pc++; break;
+    }
+    case 'DCX': {
+      const rp=(a1||'').toUpperCase();
+      if(rp==='B'){ let v=((registers.B<<8)|registers.C)-1; registers.B=(v>>8)&0xFF; registers.C=v&0xFF; }
+      else if(rp==='D'){ let v=((registers.D<<8)|registers.E)-1; registers.D=(v>>8)&0xFF; registers.E=v&0xFF; }
+      else if(rp==='H'){ let v=((registers.H<<8)|registers.L)-1; registers.H=(v>>8)&0xFF; registers.L=v&0xFF; }
+      else if(rp==='SP'){ registers.SP=(registers.SP-1)&0xFFFF; }
+      log(`DCX ${rp}`); pc++; break;
+    }
+    case 'DAD': {
+      const rp=(a1||'').toUpperCase();
+      let val=0;
+      if(rp==='B') val=((registers.B<<8)|registers.C);
+      else if(rp==='D') val=((registers.D<<8)|registers.E);
+      else if(rp==='H') val=((registers.H<<8)|registers.L);
+      else if(rp==='SP') val=registers.SP;
+      const hl=((registers.H<<8)|registers.L);
+      const res=hl+val;
+      flags.CY = (res>0xFFFF)?1:0;
+      const newHL = res & 0xFFFF;
+      registers.H=(newHL>>8)&0xFF; registers.L=newHL&0xFF;
+      log(`DAD ${rp} -> HL=${toHex(newHL,4)} CY=${flags.CY}`);
+      pc++; break;
+    }
+    case 'ADD': {
+      if(a1 && a1.toUpperCase()==='M'){ const m=readM(); const res=registers.A+m; flags.CY=(res>0xFF)?1:0; registers.A=res&0xFF; updateFlagsFromVal(registers.A); log(`ADD M -> A=${toHex8(registers.A)} CY=${flags.CY}`); }
+      else { const r=(a1||'').toUpperCase(); const res=registers.A + (registers[r]||0); flags.CY=(res>0xFF)?1:0; registers.A=res&0xFF; updateFlagsFromVal(registers.A); log(`ADD ${r} -> A=${toHex8(registers.A)} CY=${flags.CY}`); }
+      pc++; break;
+    }
+    case 'SUB': {
+      const r=(a1||'').toUpperCase();
+      const resFull=(registers.A - (registers[r]||0)) & 0x1FF;
+      flags.CY = (registers.A < (registers[r]||0))?1:0;
+      registers.A = (registers.A - (registers[r]||0)) & 0xFF;
+      updateFlagsFromVal(registers.A);
+      log(`SUB ${r} -> A=${toHex8(registers.A)} CY=${flags.CY}`);
+      pc++; break;
+    }
+    case 'INR': {
+      const r=(a1||'').toUpperCase();
+      if(r==='M'){ const v=(readM()+1)&0xFF; writeM(v); updateFlagsFromVal(v); log(`INR M -> [HL]=${toHex8(v)}`); }
+      else { registers[r]=(registers[r]+1)&0xFF; updateFlagsFromVal(registers[r]); log(`INR ${r} -> ${toHex8(registers[r])}`); }
+      pc++; break;
+    }
+    case 'DCR': {
+      const r=(a1||'').toUpperCase();
+      if(r==='M'){ const v=(readM()-1)&0xFF; writeM(v); updateFlagsFromVal(v); log(`DCR M -> [HL]=${toHex8(v)}`); }
+      else { registers[r]=(registers[r]-1)&0xFF; updateFlagsFromVal(registers[r]); log(`DCR ${r} -> ${toHex8(registers[r])}`); }
+      pc++; break;
+    }
+    case 'ANA': { registers.A &= registers[(a1||'').toUpperCase()]||0; updateFlagsFromVal(registers.A); log(`ANA ${a1}`); pc++; break; }
+    case 'ORA': { registers.A |= registers[(a1||'').toUpperCase()]||0; updateFlagsFromVal(registers.A); log(`ORA ${a1}`); pc++; break; }
+    case 'XRA': { registers.A ^= registers[(a1||'').toUpperCase()]||0; updateFlagsFromVal(registers.A); log(`XRA ${a1}`); pc++; break; }
+    case 'CMP': { const r=(a1||'').toUpperCase(); const res=(registers.A - (registers[r]||0)) & 0xFF; updateFlagsFromVal(res); flags.CY = (registers.A < (registers[r]||0))?1:0; log(`CMP ${r}`); pc++; break; }
+    case 'STA': {
+      let addr = parseOperandToken(a1);
+      if(addr===null) addr = parseInt((a1||'').replace(/H$/i,''),16) & 0xFFFF;
+      memory[addr & 0xFFFF] = registers.A & 0xFF;
+      log(`STA ${toHex(addr,4)} -> memory[${toHex(addr & 0xFFFF,4)}]=${toHex8(registers.A)}`);
+      pc++; break;
+    }
+    case 'LDA': {
+      let addr = parseOperandToken(a1);
+      if(addr===null) addr = parseInt((a1||'').replace(/H$/i,''),16) & 0xFFFF;
+      registers.A = memory[addr & 0xFFFF];
+      updateFlagsFromVal(registers.A);
+      log(`LDA ${toHex(addr,4)} -> A=${toHex8(registers.A)}`);
+      pc++; break;
+    }
+    case 'JMP': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad JMP target: ${a1}`); pc++; break; }
+      pc = dest; log(`JMP -> ${a1}`); break;
+    }
+    case 'JZ': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad JZ target: ${a1}`); pc++; break; }
+      if(flags.Z===1){ pc = dest; log(`JZ taken -> ${a1}`); } else { log('JZ not taken'); pc++; } break;
+    }
+    case 'JNZ': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad JNZ target: ${a1}`); pc++; break; }
+      if(flags.Z===0){ pc = dest; log(`JNZ taken -> ${a1}`); } else { log('JNZ not taken'); pc++; } break;
+    }
+    case 'JC': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad JC target: ${a1}`); pc++; break; }
+      if(flags.CY===1){ pc = dest; log(`JC taken -> ${a1}`); } else { log('JC not taken'); pc++; } break;
+    }
+    case 'JNC': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad JNC target: ${a1}`); pc++; break; }
+      if(flags.CY===0){ pc = dest; log(`JNC taken -> ${a1}`); } else { log('JNC not taken'); pc++; } break;
+    }
+    case 'PUSH': {
+      const pair=(a1||'').toUpperCase();
+      if(pair==='B'){ const val=((registers.B<<8)|registers.C); push16(val); log(`PUSH B -> SP=0x${toHex(registers.SP,4)}`); }
+      else if(pair==='D'){ const val=((registers.D<<8)|registers.E); push16(val); log(`PUSH D -> SP=0x${toHex(registers.SP,4)}`); }
+      else if(pair==='H'){ const val=((registers.H<<8)|registers.L); push16(val); log(`PUSH H -> SP=0x${toHex(registers.SP,4)}`); }
+      else if(pair==='PSW'){ let psw=(flags.S<<7)|(flags.Z<<6)|(0<<5)|(flags.P<<4)|(1<<3)|(0<<2)|(0<<1)|flags.CY; const val=((registers.A<<8)|psw); push16(val); log(`PUSH PSW -> SP=0x${toHex(registers.SP,4)}`); }
+      pc++; break;
+    }
+    case 'POP': {
+      const pair=(a1||'').toUpperCase();
+      if(pair==='B'){ const val=pop16(); registers.B=(val>>8)&0xFF; registers.C=val&0xFF; log(`POP B -> B=0x${toHex8(registers.B)}, C=0x${toHex8(registers.C)}`); }
+      else if(pair==='D'){ const val=pop16(); registers.D=(val>>8)&0xFF; registers.E=val&0xFF; log(`POP D -> D=0x${toHex8(registers.D)}, E=0x${toHex8(registers.E)}`); }
+      else if(pair==='H'){ const val=pop16(); registers.H=(val>>8)&0xFF; registers.L=val&0xFF; log(`POP H -> H=0x${toHex8(registers.H)}, L=0x${toHex8(registers.L)}`); }
+      else if(pair==='PSW'){ const val=pop16(); registers.A=(val>>8)&0xFF; const psw=val&0xFF; flags.S=(psw>>7)&1; flags.Z=(psw>>6)&1; flags.P=(psw>>4)&1; flags.CY=psw&1; log(`POP PSW -> A=0x${toHex8(registers.A)}, flags updated`); }
+      pc++; break;
+    }
+    case 'CALL': {
+      let dest = parseOperandToken(a1);
+      if(dest===null){ log(`Bad CALL target: ${a1}`); pc++; break; }
+      const returnAddr = pc + 1;
+      push16(returnAddr & 0xFFFF);
+      pc = dest;
+      log(`CALL ${a1} -> return ${returnAddr} pushed to stack, SP=0x${toHex(registers.SP,4)}`);
+      break;
+    }
+    case 'RET': {
+      const ret=pop16();
+      pc = ret;
+      log(`RET -> pc set to ${pc} (popped from stack), SP=0x${toHex(registers.SP,4)}`);
+      break;
+    }
+    case 'IN': {
+      let p = parseOperandToken(a1);
+      if(p===null) p = parseInt((a1||'').replace(/H$/i,''),16) & 0xFF;
+      registers.A = ports[p & 0xFF];
+      updateFlagsFromVal(registers.A);
+      log(`IN ${toHex8(p)} -> A=${toHex8(registers.A)}`);
+      pc++; break;
+    }
+    case 'OUT': {
+      let p = parseOperandToken(a1);
+      if(p===null) p = parseInt((a1||'').replace(/H$/i,''),16) & 0xFF;
+      ports[p & 0xFF] = registers.A & 0xFF;
+      log(`OUT ${toHex8(p)} <- A=${toHex8(registers.A)}`);
+      pc++; break;
+    }
+    case 'HLT': {
+      halted = true; log('HLT encountered — program halted.'); pc++; break;
+    }
+    default:
+      log(`Unknown instruction: ${inst}`); pc++; break;
+  }
+}
+
+/* ==================== Controls ==================== */
+function step(){
+  if(halted){ log('CPU halted. Reset to run again.'); return; }
+  if(pc < program.length){
+    if(breakpoints.has(pc)){ log(`Breakpoint hit at ${pc} — execution paused`); highlightLine(pc); updateDisplay(); halted = true; return; }
+    log(`> [${pc}] ${program[pc]}`);
+    executeInstruction(program[pc]);
+    updateDisplay();
+  } else { log('End of program reached'); halted = true; }
+}
+
+function run(){
+  if(document.getElementById('autoRun').checked){ startAutoRun(); return; }
+  while(!halted && pc < program.length){
+    if(breakpoints.has(pc)){ log(`Breakpoint hit at ${pc} — execution paused`); highlightLine(pc); halted = true; updateDisplay(); return; }
+    log(`> [${pc}] ${program[pc]}`);
+    executeInstruction(program[pc]);
+  }
+  updateDisplay();
+}
+
+function startAutoRun(){
+  if(autoTimer) clearInterval(autoTimer);
+  const delay = parseInt(document.getElementById('speed').value,10);
+  autoStatus.innerText = 'on';
+  autoTimer = setInterval(()=>{
+    if(halted || pc >= program.length){ clearInterval(autoTimer); autoTimer = null; autoStatus.innerText='off'; return; }
+    if(breakpoints.has(pc)){ log(`Breakpoint hit at ${pc} — auto paused`); highlightLine(pc); clearInterval(autoTimer); autoTimer = null; autoStatus.innerText='off'; halted = true; updateDisplay(); return; }
+    log(`> [${pc}] ${program[pc]}`);
+    executeInstruction(program[pc]);
+    updateDisplay();
+  }, delay);
+}
+
+function stopAuto(){ if(autoTimer) clearInterval(autoTimer); autoTimer = null; document.getElementById('autoRun').checked = false; autoStatus.innerText='off'; log('Auto run stopped'); }
+
+function resetCPU(){
+  registers = { A:0,B:0,C:0,D:0,E:0,H:0,L:0, SP:0xFFFE };
+  flags = { Z:0,S:0,P:0,CY:0 };
+  memory = new Uint8Array(65536);
+  ports = new Uint8Array(256);
+  program = [];
+  labels = {};
+  pc = 0;
+  halted = false;
+  breakpoints = new Set();
+  clearLog();
+  updateDisplay();
+  log('System Reset ✅');
+}
+
+/* ==================== Code View & Breakpoints UI ==================== */
+function renderCodeView(){
+  // If editor has been replaced by code-view (from earlier version), ensure we still get source:
+  const rawText = document.getElementById('editor') ? document.getElementById('editor').value.split(/\r?\n/) : (program.length ? program.slice(0) : []);
+  // We'll build view based on original editor content & label mapping
+  const editorRaw = document.getElementById('editor') ? document.getElementById('editor').value.split(/\r?\n/) : program.map(x=>x);
+  codeViewEl.innerHTML = '';
+  // Reconstruct mapping from editor lines to program index for clickable breakpoints (same logic as assemble)
+  let progIdx = 0;
+  for(let i=0;i<editorRaw.length;i++){
+    const rawLine = editorRaw[i];
+    const stripped = rawLine.split(';')[0].trim();
+    const el = document.createElement('div');
+    el.className = 'line';
+    let leftNum = '';
+    if(!stripped) leftNum = '';
+    else {
+      const m = stripped.match(/^([A-Za-z_]\w*):\s*(.*)$/);
+      if(m){ if(m[2]) { leftNum = progIdx; progIdx++; } else leftNum = ''; }
+      else if(stripped.endsWith(':')) leftNum = '';
+      else { leftNum = progIdx; progIdx++; }
+    }
+    el.dataset.progidx = leftNum;
+    el.innerHTML = `<span class="line-num">${leftNum === '' ? '' : leftNum}</span><span class="line-text">${rawLine.replace(/</g,'&lt;')}</span>`;
+    if(leftNum !== '' && breakpoints.has(parseInt(leftNum,10))) el.classList.add('break');
+    if(leftNum !== '' && parseInt(leftNum,10) === pc) el.classList.add('highlight');
+    el.addEventListener('click', ()=>{
+      if(leftNum === '') return;
+      const idx = parseInt(leftNum,10);
+      if(breakpoints.has(idx)){ breakpoints.delete(idx); log(`Breakpoint cleared at ${idx}`); }
+      else { breakpoints.add(idx); log(`Breakpoint set at ${idx}`); }
+      renderCodeView();
+    });
+    codeViewEl.appendChild(el);
+  }
+}
+
+/* allow highlight line when breakpoint stops */
+function highlightLine(i){
+  const lines = codeViewEl.querySelectorAll('.line');
+  lines.forEach(l=>l.classList.remove('highlight'));
+  const el = Array.from(lines).find(x => x.dataset.progidx == i);
+  if(el) el.classList.add('highlight');
+}
+
+/* ==================== Memory UI ==================== */
+function initPageSelect(){
+  pageSelectEl.innerHTML = '';
+  for(let p=0;p<256;p++){
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.text = `Page ${p} (0x${toHex(p*256,4)} - 0x${toHex(p*256+255,4)})`;
+    pageSelectEl.appendChild(opt);
+  }
+}
+function renderMemory(){
+  const page = parseInt(pageSelectEl.value || '0',10);
+  const base = page * 256;
+  let s = '';
+  for(let row=0; row<16; row++){
+    const addr = base + row*16;
+    s += toHex(addr,4) + ': ';
+    for(let col=0; col<16; col++){
+      s += toHex8(memory[addr+col]) + ' ';
+    }
+    s += '<br>';
+  }
+  document.getElementById('memory').innerHTML = s;
+}
+
+/* peek/poke */
+function peek(){
+  const v = document.getElementById('memAddr').value.trim();
+  if(!v) return;
+  let addr = parseOperandToken(v);
+  if(addr === null) addr = parseInt(v.replace(/H$/i,''),16) || 0;
+  addr &= 0xFFFF;
+  log(`PEEK ${toHex(addr,4)} = ${toHex8(memory[addr])}`);
+}
+function poke(){
+  const addrText = document.getElementById('memAddr').value.trim();
+  if(!addrText) return;
+  let addr = parseOperandToken(addrText);
+  if(addr === null) addr = parseInt(addrText.replace(/H$/i,''),16) || 0;
+  addr &= 0xFFFF;
+  const val = prompt(`Enter byte value to write at 0x${toHex(addr,4)} (hex like 1A or decimal)`);
+  if(val === null) return;
+  let v = parseInt(val.replace(/H$/i,''),16);
+  if(isNaN(v)) v = parseInt(val,10) || 0;
+  memory[addr] = v & 0xFF;
+  log(`POKE ${toHex(addr,4)} <= ${toHex8(v)}`);
+  renderMemory();
+}
+
+/* ==================== Binary save/load ==================== */
+function downloadMemoryBin(){
+  const blob = new Blob([memory], { type: 'application/octet-stream' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'memory.bin';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+function loadMemoryBin(evt){
+  const f = evt.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = function(e){
+    const arr = new Uint8Array(e.target.result);
+    memory.fill(0);
+    memory.set(arr.subarray(0,65536));
+    log(`Loaded ${arr.length} bytes into memory`);
+    renderMemory();
+  };
+  reader.readAsArrayBuffer(f);
+}
+
+/* ==================== ASM save/load ==================== */
+function downloadAsm(){
+  const text = document.getElementById('editor').value;
+  const blob = new Blob([text], { type:'text/plain' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'program.asm';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+function loadAsmFile(evt){
+  const f = evt.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = function(e){
+    document.getElementById('editor').value = e.target.result;
+    assemble();
+  };
+  reader.readAsText(f);
+}
+
+/* ==================== Ports peek/poke ==================== */
+function peekPort(){
+  const t = document.getElementById('portAddr').value.trim();
+  if(!t) return;
+  let p = parseOperandToken(t);
+  if(p === null) p = parseInt(t.replace(/H$/i,''),16) || 0;
+  p &= 0xFF;
+  log(`PORT[0x${toHex8(p)}] = 0x${toHex8(ports[p])}`);
+}
+function pokePort(){
+  const t = document.getElementById('portAddr').value.trim();
+  if(!t) return;
+  let p = parseOperandToken(t);
+  if(p === null) p = parseInt(t.replace(/H$/i,''),16) || 0;
+  p &= 0xFF;
+  const v = document.getElementById('portVal').value.trim();
+  if(!v) return;
+  let val = parseInt(v.replace(/H$/i,''),16);
+  if(isNaN(val)) val = parseInt(v,10) || 0;
+  ports[p] = val & 0xFF;
+  log(`PORT[0x${toHex8(p)}] <= 0x${toHex8(ports[p])}`);
+}
+
+/* ==================== Startup wiring ==================== */
+document.getElementById('speed').addEventListener('input', ()=>{
+  if(autoTimer){ stopAuto(); startAutoRun(); }
+});
+document.getElementById('autoRun').addEventListener('change', (e)=>{
+  if(e.target.checked) startAutoRun(); else stopAuto();
+});
+function startAutoRun(){ if(autoTimer) clearInterval(autoTimer); const delay = parseInt(document.getElementById('speed').value,10); autoStatus.innerText='on'; autoTimer = setInterval(()=>{ if(halted || pc >= program.length){ clearInterval(autoTimer); autoTimer=null; autoStatus.innerText='off'; return;} if(breakpoints.has(pc)){ log(`Breakpoint hit at ${pc} — auto paused`); highlightLine(pc); clearInterval(autoTimer); autoTimer=null; autoStatus.innerText='off'; halted=true; updateDisplay(); return;} log(`> [${pc}] ${program[pc]}`); executeInstruction(program[pc]); updateDisplay(); }, delay); }
+
+function stopAuto(){ if(autoTimer) clearInterval(autoTimer); autoTimer=null; document.getElementById('autoRun').checked=false; autoStatus.innerText='off'; log('Auto run stopped'); }
+
+/* initialize */
+initPageSelect();
+assemble();
+updateDisplay();
+renderCodeView();
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MARS Web Simulator — Complete</title>
+  <style>
+    :root{
+      --bg1:#0f172a; --bg2:#0f172a; --panel:#111827; --accent:#2563eb; --muted:#94a3b8; --gold:#facc15;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; margin:0; background:linear-gradient(135deg,var(--bg1),#001124 60%); color:#e6eef8}
+    header{background:#0b1220; padding:16px 20px; color:var(--gold); font-weight:700; letter-spacing:1px}
+    .wrap{display:grid; grid-template-columns: 2fr 1fr; gap:16px; padding:18px}
+    .panel{background:linear-gradient(180deg,#0b1220,#061023); border-radius:10px; padding:14px; box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    textarea#editor{width:100%; height:360px; background:#021425; color:#dbeafe; border:1px solid #0b2440; padding:12px; border-radius:8px; font-family:monospace; font-size:13px}
+    .controls{margin-top:12px}
+    button.btn{background:var(--accent); border:none; color:white; padding:8px 12px; margin-right:8px; border-radius:8px; cursor:pointer}
+    button.ghost{background:transparent; border:1px solid #133158}
+    pre{background:#021425; padding:10px; border-radius:8px; overflow:auto; font-family:monospace; font-size:13px}
+    .small{font-size:12px; color:var(--muted)}
+    .status{display:flex; gap:8px; align-items:center; margin-top:8px}
+    .reg-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:6px}
+    .mem-grid{max-height:240px; overflow:auto}
+    .footer{padding:12px; text-align:center; color:var(--muted); font-size:13px}
+  </style>
+</head>
+<body>
+  <header>🛰️ MARS Web Simulator — Full Architecture Implementation</header>
+  <div class="wrap">
+    <div class="panel">
+      <h3>Editor</h3>
+      <textarea id="editor">.data
+msg: .asciiz "Hello, MIPS!"
+.text
+main:
+  li $v0, 4
+  la $a0, msg
+  syscall
+  li $v0, 10
+  syscall
+</textarea>
+
+      <div class="controls">
+        <button class="btn" id="runBtn">▶ Run</button>
+        <button class="btn" id="stepBtn">⏩ Step</button>
+        <button class="btn ghost" id="resetBtn">🔄 Reset</button>
+        <button class="btn ghost" id="clearBtn">🧹 Clear Output</button>
+        <label class="small" style="margin-left:12px">Mode: <select id="modeSelect"><option>Normal</option><option>Verbose</option></select></label>
+      </div>
+
+      <div class="status">
+        <div class="small">PC: <span id="pc">0</span></div>
+        <div class="small">State: <span id="state">idle</span></div>
+        <div class="small">Lines: <span id="lines">0</span></div>
+      </div>
+
+      <h4 style="margin-top:12px">Output</h4>
+      <pre id="output">(program output)</pre>
+
+      <h4 style="margin-top:8px">Trace</h4>
+      <pre id="trace" style="height:120px"></pre>
+    </div>
+
+    <div class="panel">
+      <h3>Runtime</h3>
+      <div class="small">Registers</div>
+      <pre id="registers" style="height:200px"></pre>
+
+      <div style="height:8px"></div>
+      <div class="small">Memory (labels & data)</div>
+      <div class="mem-grid"><pre id="memory"></pre></div>
+
+      <div style="height:8px"></div>
+      <div class="small">Controls</div>
+      <div style="margin-top:6px">
+        <button class="ghost btn" id="dumpBtn">Download Snapshot</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">This single-file demo implements parser → instruction decoder → executor → register/memory manager. Suitable for extension.</div>
+
+<script>
+/*
+  Single-file MIPS-like simulator implementing the architecture described.
+  - Parser builds instructions with label table
+  - Executor uses PC to step/run
+  - Supports: .data/.text, labels, li, add, addi, move, la, lw, sw, syscall, j, beq, bne
+  - Memory stores labels and addresses (word) and asciiz strings
+  - Registers are simple JS numbers; $zero is read-only (0)
+*/
+
+// --------------------------- Runtime State ---------------------------
+const state = {
+  regs: {},        // registers map
+  memory: {},      // memory: address -> value / label -> value
+  labelToAddr: {}, // labels in data -> address or label name
+  instructions: [],
+  labelMap: {},    // label -> instruction index
+  pc: 0,
+  running: false,
+  trace: [],
+  output: '',
+  mode: 'Normal'
+};
+
+// Initialize registers (common subset)
+const regNames = ['$zero','$at','$v0','$v1','$a0','$a1','$a2','$a3','$t0','$t1','$t2','$t3','$t4','$t5','$t6','$t7','$s0','$s1','$s2','$s3','$s4','$s5','$s6','$s7','$t8','$t9','$sp','$ra'];
+function resetState(){
+  state.regs = {};
+  regNames.forEach(r=> state.regs[r]=0);
+  state.regs['$sp'] = 0x7fffeffc; // pretend stack
+  state.memory = {};
+  state.labelToAddr = {};
+  state.instructions = [];
+  state.labelMap = {};
+  state.pc = 0;
+  state.running = false;
+  state.trace = [];
+  state.output = '';
+}
+resetState();
+
+// --------------------------- Utilities ---------------------------
+function regNormalize(r){
+  if(!r) return r;
+  return r.trim();
+}
+function parseNumber(token){
+  token = token.trim();
+  if(/^0x/i.test(token)) return parseInt(token,16);
+  if(/^\d+$/.test(token)) return parseInt(token,10);
+  // allow negative
+  if(/^\-?\d+$/.test(token)) return parseInt(token,10);
+  return NaN;
+}
+
+function writeTrace(msg){
+  state.trace.push(msg);
+  renderTrace();
+}
+
+// --------------------------- Parser ---------------------------
+function parse(source){
+  resetState();
+  const lines = source.split('\n').map(l=>l.replace(/\t/g,' ').replace(/\r/g,'')).map(l=>l.trim());
+  let section = null; // 'data' or 'text'
+  let dataAddr = 0x10010000; // base for .data
+  let instIndex = 0;
+
+  // first pass: handle .data labels and build preliminary instructions & label map
+  for(let i=0;i<lines.length;i++){
+    let raw = lines[i];
+    if(raw==='' || raw.startsWith('#')) continue;
+    if(raw.startsWith('.data')){ section='data'; continue; }
+    if(raw.startsWith('.text')){ section='text'; continue; }
+
+    if(section==='data'){
+      // expect label: directive args
+      if(raw.includes(':')){
+        const [lbl, rest] = raw.split(':');
+        const label = lbl.trim();
+        const directive = (rest||'').trim();
+        if(directive.startsWith('.asciiz')){
+          const m = directive.match(/\.asciiz\s+(["'])(.*)\1/);
+          const str = m ? m[2] : '';
+          state.memory[dataAddr] = str; // store string at address
+          state.labelToAddr[label] = dataAddr;
+          dataAddr += Math.ceil(str.length/4)*4 + 4; // rough allocation
+        } else if(directive.startsWith('.word')){
+          const nums = directive.split('.word')[1].trim().split(',').map(x=>parseNumber(x));
+          state.memory[dataAddr] = nums.length===1?nums[0]:nums.slice();
+          state.labelToAddr[label] = dataAddr;
+          dataAddr += nums.length*4;
+        } else {
+          // empty label — allow later
+          state.labelToAddr[label] = dataAddr;
+        }
+      }
+      continue;
+    }
+
+    if(section==='text'){
+      // capture labels and instructions
+      if(raw.endsWith(':')){
+        const label = raw.slice(0,-1).trim();
+        state.labelMap[label] = instIndex;
+        continue;
+      }
+      // if a line contains label and instruction (label: instr ...)
+      if(raw.includes(':')){
+        const [lbl, instrPart] = raw.split(':');
+        state.labelMap[lbl.trim()] = instIndex;
+        raw = instrPart.trim();
+      }
+      state.instructions.push({text:raw, rawLine:i+1});
+      instIndex++;
+    }
+  }
+  // update UI meta
+  document.getElementById('lines').textContent = state.instructions.length;
+}
+
+// --------------------------- Instruction Executor ---------------------------
+function getReg(name){
+  name = regNormalize(name);
+  if(!(name in state.regs)){
+    // allow numeric register like $1
+    if(/^\$\d+$/.test(name)){
+      return state.regs[name] || 0;
+    }
+    state.regs[name]=0; // create on the fly
+  }
+  return state.regs[name];
+}
+function setReg(name,val){
+  name = regNormalize(name);
+  if(name==='$zero') return; // immutable
+  if(!(name in state.regs)) state.regs[name]=0;
+  state.regs[name] = Number(val)|0;
+}
+
+function fetchStringFromAddr(addr){
+  // if memory[addr] is string, return it
+  if(state.memory[addr] && typeof state.memory[addr]==='string') return state.memory[addr];
+  return '';
+}
+
+function executeNext(){
+  if(state.pc < 0 || state.pc >= state.instructions.length){
+    writeTrace('[PC out of range]');
+    state.running = false;
+    document.getElementById('state').textContent = 'stopped';
+    return false;
+  }
+  const instr = state.instructions[state.pc];
+  let text = instr.text;
+  if(!text || text===''){
+    state.pc++;
+    return true;
+  }
+  // normalize spaces and split tokens
+  const tokens = text.replace(/,\s*/g,',').split(/\s+/);
+  const op = tokens[0];
+  try{
+    switch(op){
+      case 'li':{
+        // li $reg, imm
+        const m = text.match(/li\s+([^,]+)\s*,\s*(.+)/);
+        if(!m) throw 'li parse';
+        const reg = m[1].trim(); const imm = parseNumber(m[2]);
+        setReg(reg, imm);
+        writeTrace(`li ${reg}, ${imm}`);
+        state.pc++; break;
+      }
+      case 'add':{
+        // add rd, rs, rt
+        const parts = text.split(/[,\s]+/).slice(1);
+        const [rd,rs,rt]=parts; setReg(rd, getReg(rs)+getReg(rt));
+        writeTrace(`add ${rd}, ${rs}, ${rt}`);
+        state.pc++; break;
+      }
+      case 'addi':{
+        const parts = text.split(/[,\s]+/).slice(1);
+        const [rt,rs,imm]=parts; setReg(rt, getReg(rs)+parseNumber(imm));
+        writeTrace(`addi ${rt}, ${rs}, ${imm}`);
+        state.pc++; break;
+      }
+      case 'move':{
+        const parts = text.split(/[,\s]+/).slice(1);
+        const [rd,rs]=parts; setReg(rd, getReg(rs));
+        writeTrace(`move ${rd}, ${rs}`);
+        state.pc++; break;
+      }
+      case 'la':{
+        // la $a0, label
+        const m = text.match(/la\s+([^,]+)\s*,\s*(\S+)/);
+        const reg = m[1].trim(); const label = m[2].trim();
+        let addr = state.labelToAddr[label];
+        if(addr===undefined) addr = state.labelMap[label]!==undefined ? state.labelMap[label] : 0;
+        setReg(reg, addr);
+        writeTrace(`la ${reg}, ${label} (addr ${addr})`);
+        state.pc++; break;
+      }
+      case 'lw':{
+        // lw $t0, 0($t1)  or lw $t0, label
+        const m = text.match(/lw\s+([^,]+)\s*,\s*(.+)/);
+        const rt = m[1].trim(); const addrToken = m[2].trim();
+        let val;
+        if(addrToken.includes('(')){
+          const mm = addrToken.match(/(\-?\d+)\(([^)]+)\)/);
+          const offset = parseNumber(mm[1]); const base = mm[2].trim();
+          const baseAddr = getReg(base);
+          val = state.memory[baseAddr+offset];
+        } else if(state.labelToAddr[addrToken]!==undefined){
+          val = state.memory[state.labelToAddr[addrToken]];
+        } else {
+          val = state.memory[parseNumber(addrToken)];
+        }
+        setReg(rt, (typeof val==='number')?val:0);
+        writeTrace(`lw ${rt}, ${addrToken}`);
+        state.pc++; break;
+      }
+      case 'sw':{
+        // sw $t0, 0($t1) or sw $t0, label
+        const m = text.match(/sw\s+([^,]+)\s*,\s*(.+)/);
+        const rs = m[1].trim(); const addrToken = m[2].trim();
+        const val = getReg(rs);
+        if(addrToken.includes('(')){
+          const mm = addrToken.match(/(\-?\d+)\(([^)]+)\)/);
+          const offset = parseNumber(mm[1]); const base = mm[2].trim();
+          const baseAddr = getReg(base);
+          state.memory[baseAddr+offset] = val;
+        } else if(state.labelToAddr[addrToken]!==undefined){
+          state.memory[state.labelToAddr[addrToken]] = val;
+        } else {
+          state.memory[parseNumber(addrToken)] = val;
+        }
+        writeTrace(`sw ${rs}, ${addrToken}`);
+        state.pc++; break;
+      }
+      case 'syscall':{
+        const code = getReg('$v0');
+        if(code===4){
+          // print string at address in $a0
+          const addr = getReg('$a0');
+          const s = fetchStringFromAddr(addr);
+          state.output += s + "\n";
+          writeTrace(`syscall print str @ ${addr}`);
+        } else if(code===1){
+          // print int in $a0
+          state.output += String(getReg('$a0'))+"\n";
+          writeTrace('syscall print int');
+        } else if(code===10){
+          writeTrace('syscall exit');
+          state.running=false; state.pc = state.instructions.length; // stop
+        } else {
+          writeTrace(`syscall code ${code} not implemented`);
+        }
+        state.pc++; break;
+      }
+      case 'j':{
+        const lbl = text.split(/\s+/)[1].trim();
+        const target = state.labelMap[lbl];
+
+
+        .
+        if(target===undefined) throw `label ${lbl} not found`;
+        writeTrace(`j ${lbl} -> ${target}`);
+        state.pc = target; break;
+      }
+      case 'beq':{
+        // beq rs, rt, label
+        const parts = text.split(/[,\s]+/).slice(1);
+        const [rs,rt,lbl] = parts; if(getReg(rs)===getReg(rt)){ state.pc = state.labelMap[lbl]; writeTrace(`beq true: ${rs}==${rt} -> ${lbl}`);} else { state.pc++; writeTrace(`beq false`);} break;
+      }
+      case 'bne':{
+        const parts = text.split(/[,\s]+/).slice(1);
+        const [rs,rt,lbl] = parts; if(getReg(rs)!==getReg(rt)){ state.pc = state.labelMap[lbl]; writeTrace(`bne true -> ${lbl}`);} else { state.pc++; writeTrace(`bne false`);} break;
+      }
+      default:{
+        writeTrace(`[unhandled op] ${text}`);
+        state.pc++;
+      }
+    }
+  } catch(e){
+    writeTrace(`[error executing] ${text} -- ${e}`);
+    state.running = false;
+    document.getElementById('state').textContent = 'error';
+    return false;
+  }
+  renderAll();
+  return true;
+}
+
+function runAll(){
+  state.running = true; document.getElementById('state').textContent='running';
+  // run until completion or error
+  let safety = 100000; // prevent infinite loops
+  while(state.running && state.pc < state.instructions.length && safety-->0){
+    const ok = executeNext();
+    if(!ok) break;
+  }
+  state.running = false; document.getElementById('state').textContent='stopped';
+}
+
+function stepOnce(){
+  state.running = true; document.getElementById('state').textContent='running';
+  const ok = executeNext();
+  if(!ok) state.running=false;
+  if(state.pc >= state.instructions.length) state.running=false;
+  document.getElementById('state').textContent = state.running? 'running' : 'stopped';
+}
+
+// --------------------------- Rendering ---------------------------
+function renderRegisters(){
+  const out = [];
+  for(const r of regNames){
+    out.push(`${r.padEnd(4,' ')} : ${state.regs[r]}`);
+  }
+  document.getElementById('registers').textContent = out.join('\n');
+}
+function renderMemory(){
+  const entries = [];
+  // labelToAddr
+  for(const l in state.labelToAddr){
+    const addr = state.labelToAddr[l];
+    const val = state.memory[addr];
+    entries.push(`${l} -> 0x${addr.toString(16)} : ${JSON.stringify(val)}`);
+  }
+  // raw memory keys
+  const keys = Object.keys(state.memory).filter(k=>!Object.values(state.labelToAddr).includes(Number(k)));
+  for(const k of keys){ entries.push(`0x${Number(k).toString(16)} : ${JSON.stringify(state.memory[k])}`); }
+  document.getElementById('memory').textContent = entries.join('\n');
+}
+function renderTrace(){ document.getElementById('trace').textContent = state.trace.join('\n'); }
+function renderOutput(){ document.getElementById('output').textContent = state.output || '(program output)'; }
+function renderAll(){
+  document.getElementById('pc').textContent = state.pc;
+  renderRegisters(); renderMemory(); renderTrace(); renderOutput();
+}
+
+// --------------------------- UI Hooks ---------------------------
+const runBtn = document.getElementById('runBtn');
+const stepBtn = document.getElementById('stepBtn');
+const resetBtn = document.getElementById('resetBtn');
+const clearBtn = document.getElementById('clearBtn');
+const dumpBtn = document.getElementById('dumpBtn');
+const modeSelect = document.getElementById('modeSelect');
+
+runBtn.addEventListener('click',()=>{
+  const src = document.getElementById('editor').value;
+  parse(src);
+  state.mode = modeSelect.value;
+  writeTrace('[program loaded]');
+  renderAll();
+  runAll();
+  renderAll();
+});
+
+stepBtn.addEventListener('click',()=>{
+  if(state.instructions.length===0){ parse(document.getElementById('editor').value); writeTrace('[program loaded]'); }
+  stepOnce();
+});
+
+resetBtn.addEventListener('click',()=>{ resetState(); renderAll(); document.getElementById('state').textContent='idle'; document.getElementById('output').textContent='(program output)'; document.getElementById('trace').textContent=''; document.getElementById('lines').textContent = 0; });
+
+clearBtn.addEventListener('click',()=>{ state.output=''; state.trace=[]; renderAll(); });
+
+dumpBtn.addEventListener('click',()=>{
+  const snap = {regs:state.regs, memory:state.memory, labelToAddr:state.labelToAddr, pc:state.pc, output:state.output, trace:state.trace};
+  const blob = new Blob([JSON.stringify(snap,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='mars-snapshot.json'; a.click(); URL.revokeObjectURL(url);
+});
+
+modeSelect.addEventListener('change',()=>{ state.mode = modeSelect.value; });
+
+// initial render
+renderAll();
+
+</script>
+</body>
+</html>
